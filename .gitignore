@@ -73,3 +73,7 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Local IL2CPP backups — kept on disk, not tracked (see Phase 0 cleanup)
+/New folder/
+/_RecoveryScenes/

@@ -48,12 +48,35 @@ public class CollectibleItem : MonoBehaviour
     private Renderer rend;
     private Vector3 startPosition;
     private bool isCollected = false;
+    private Collider2D[] childColliders;
 
     void Start()
     {
         mainCam = Camera.main;
         rend = GetComponent<Renderer>();
+        childColliders = GetComponentsInChildren<Collider2D>(true);
         startPosition = transform.position;
+    }
+
+    /// <summary>
+    /// Pooled reuse: SetActive(true) re-runs this, unlike Start. The spawner
+    /// sets position before activating, so startPosition is the spawn point.
+    /// </summary>
+    void OnEnable()
+    {
+        isCollected = false;
+        startPosition = transform.position;
+
+        if (childColliders == null)
+            childColliders = GetComponentsInChildren<Collider2D>(true);
+        foreach (var col in childColliders)
+            col.enabled = true;
+    }
+
+    private void ReleaseToPoolOrDestroy()
+    {
+        if (CollectibleSpawner.Instance == null || !CollectibleSpawner.Instance.ReleaseCollectible(gameObject))
+            Destroy(gameObject);
     }
 
     void Update()
@@ -64,21 +87,22 @@ public class CollectibleItem : MonoBehaviour
         if (GameManager.Instance == null || GameManager.Instance.IsGameOver)
             return;
 
-        float speed = IsVisible()
+        bool visible = IsVisible();
+        float speed = visible
             ? GameManager.Instance.CurrentSpeed * speedScale
             : fastCatchupSpeed;
 
         transform.Translate(Vector3.right * speed * Time.deltaTime);
 
         // Bob only while visible so startPosition stays in sync
-        if (bobEnabled && IsVisible())
+        if (bobEnabled && visible)
         {
             float newY = startPosition.y + Mathf.Sin(Time.time * bobSpeed) * bobHeight;
             transform.position = new Vector3(transform.position.x, newY, transform.position.z);
         }
 
         if (transform.position.x > 60f)
-            Destroy(gameObject);
+            ReleaseToPoolOrDestroy();
     }
 
     void OnTriggerEnter2D(Collider2D other)
@@ -92,10 +116,12 @@ public class CollectibleItem : MonoBehaviour
         isCollected = true;
 
         // ── KEY FIX ───────────────────────────────────────────────
-        // Destroy() is deferred to end-of-frame, so the collider stays
-        // active for the rest of this physics step. Disable ALL colliders
-        // immediately so this object cannot trigger anything else.
-        foreach (var col in GetComponentsInChildren<Collider2D>())
+        // Deactivation/Destroy is deferred to end-of-frame, so the collider
+        // stays active for the rest of this physics step. Disable ALL
+        // colliders immediately so this object cannot trigger anything else.
+        if (childColliders == null)
+            childColliders = GetComponentsInChildren<Collider2D>(true);
+        foreach (var col in childColliders)
             col.enabled = false;
         // ─────────────────────────────────────────────────────────
 
@@ -122,15 +148,17 @@ public class CollectibleItem : MonoBehaviour
         if (collectEffectPrefab != null)
             Instantiate(collectEffectPrefab, transform.position, Quaternion.identity);
 
-        Destroy(gameObject);
+        ReleaseToPoolOrDestroy();
     }
 
     // ── Debug helper — remove once bug is confirmed fixed ──────────
     // If any balloon disappears WITHOUT being collected, the Console will
-    // print exactly which line of code destroyed it.
+    // print exactly which line of code destroyed it. Pooled instances are
+    // only destroyed on scene unload while inactive — those are expected
+    // and stay silent.
     void OnDestroy()
     {
-        if (!isCollected)
+        if (!isCollected && gameObject.activeInHierarchy)
         {
             Debug.LogWarning(
                 $"[CollectibleItem] '{name}' was destroyed WITHOUT being collected!"
@@ -143,9 +171,6 @@ public class CollectibleItem : MonoBehaviour
     {
         if (rend == null || mainCam == null)
             return true;
-        return GeometryUtility.TestPlanesAABB(
-            GeometryUtility.CalculateFrustumPlanes(mainCam),
-            rend.bounds
-        );
+        return FrustumCache.IsVisible(mainCam, rend.bounds);
     }
 }

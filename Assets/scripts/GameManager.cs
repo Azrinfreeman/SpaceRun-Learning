@@ -16,8 +16,13 @@ public class GameManager : MonoBehaviour
     public float scoreMultiplier = 1f;
 
     [Header("Level")]
-    [Tooltip("1 = Level 1, 2 = Level 2")]
+    [Tooltip("1 = Level 1, 2 = Level 2, 3 = Level 3")]
     public int currentLevel = 1;
+
+    [Header("Quiz Levels (2 & 3)")]
+    [SerializeField] private QuizLevelManager quizLevelManager;
+    [SerializeField] private LevelConfig level2Config;
+    [SerializeField] private LevelConfig level3Config;
 
     // Runtime state
     public float CurrentSpeed { get; private set; }
@@ -40,7 +45,37 @@ public class GameManager : MonoBehaviour
             return;
         }
         Instance = this;
-        highScore = PlayerPrefs.GetFloat("HighScore", 0f);
+        // NOTE: highScore is loaded in Start()/StartGame(), after
+        // currentLevel is known — loading here would use the default level.
+    }
+
+    private string HighScoreKey => $"HighScore_L{currentLevel}";
+
+    private void LoadHighScore()
+    {
+        if (PlayerPrefs.HasKey(HighScoreKey))
+        {
+            highScore = PlayerPrefs.GetFloat(HighScoreKey, 0f);
+        }
+        else if (currentLevel == 1 && PlayerPrefs.HasKey("HighScore"))
+        {
+            // Migrate the legacy shared key into the Level 1 slot.
+            highScore = PlayerPrefs.GetFloat("HighScore", 0f);
+        }
+        else
+        {
+            highScore = 0f;
+        }
+    }
+
+    private void SaveHighScoreIfBeaten()
+    {
+        if (Score > highScore)
+        {
+            highScore = Score;
+            PlayerPrefs.SetFloat(HighScoreKey, highScore);
+            PlayerPrefs.Save();
+        }
     }
 
     void Start()
@@ -50,8 +85,11 @@ public class GameManager : MonoBehaviour
         playerHealth = FindFirstObjectByType<PlayerHealth>();
         groundSpawner = FindFirstObjectByType<GroundSpawner>();
         collectibleSpawner = FindFirstObjectByType<CollectibleSpawner>();
+        if (quizLevelManager == null)
+            quizLevelManager = FindFirstObjectByType<QuizLevelManager>();
 
         currentLevel = MainMenuManager.SelectedLevel;
+        LoadHighScore();
     }
 
     void Update()
@@ -75,6 +113,10 @@ public class GameManager : MonoBehaviour
 
     public void StartGame()
     {
+        // Level may have changed (menu selection / RestartGame).
+        currentLevel = MainMenuManager.SelectedLevel;
+        LoadHighScore();
+
         IsGameOver = false;
         CurrentSpeed = startSpeed;
         Score = 0f;
@@ -83,58 +125,38 @@ public class GameManager : MonoBehaviour
         uiManager?.UpdateScore(0f);
         uiManager?.UpdateHighScore(highScore);
 
+        // One quiz manager, config swapped per level (was an if-chain over
+        // two duplicated manager classes).
+        quizLevelManager?.StopLevel();
         if (currentLevel == 2)
-        {
-            Level2Manager.Instance?.StartLevel2();
-            Level3Manager.Instance?.StopLevel3();
-        }
+            quizLevelManager?.StartLevel(level2Config);
         else if (currentLevel == 3)
-        {
-            Level3Manager.Instance?.StartLevel3();
-            Level2Manager.Instance?.StopLevel2();
-        }
-        else
-        {
-            Level2Manager.Instance?.StopLevel2();
-            Level3Manager.Instance?.StopLevel3();
-        }
+            quizLevelManager?.StartLevel(level3Config);
 
         if (collectibleSpawner != null)
             collectibleSpawner.gameObject.SetActive(currentLevel == 1);
     }
 
-    public void GameOver()
+    public void GameOver() => EndGame(completed: false);
+
+    public void GameComplete() => EndGame(completed: true);
+
+    /// <summary>Shared end-of-game path (was duplicated in GameOver/GameComplete).</summary>
+    private void EndGame(bool completed)
     {
+        if (IsGameOver)
+            return; // idempotent — never fire twice in one round
+
         IsGameOver = true;
 
-        Level2Manager.Instance?.StopLevel2();
-        Level3Manager.Instance?.StopLevel3();
+        quizLevelManager?.StopLevel();
 
-        if (Score > highScore)
-        {
-            highScore = Score;
-            PlayerPrefs.SetFloat("HighScore", highScore);
-            PlayerPrefs.Save();
-        }
+        SaveHighScoreIfBeaten();
 
-        uiManager?.ShowGameOver(Score, highScore);
-    }
-
-    public void GameComplete()
-    {
-        IsGameOver = true;
-
-        Level2Manager.Instance?.StopLevel2();
-        Level3Manager.Instance?.StopLevel3();
-
-        if (Score > highScore)
-        {
-            highScore = Score;
-            PlayerPrefs.SetFloat("HighScore", highScore);
-            PlayerPrefs.Save();
-        }
-
-        uiManager?.ShowGameCompleted(Score, highScore);
+        if (completed)
+            uiManager?.ShowGameCompleted(Score, highScore);
+        else
+            uiManager?.ShowGameOver(Score, highScore);
     }
 
     public void RestartGame()
@@ -155,15 +177,10 @@ public class GameManager : MonoBehaviour
         groundSpawner?.ResetSpawner();
         collectibleSpawner?.ResetSpawner();
 
-        foreach (var item in FindObjectsByType<Level2CollectibleItem>(FindObjectsSortMode.None))
-            Destroy(item.gameObject);
-        foreach (var item in FindObjectsByType<Level3CollectibleItem>(FindObjectsSortMode.None))
-            Destroy(item.gameObject);
-
-        Level2CollectibleSpawner.Instance?.ResetSpawn();
-        Level3CollectibleSpawner.Instance?.ResetSpawn();
-        Level2Manager.Instance?.StopLevel2();
-        Level3Manager.Instance?.StopLevel3();
+        // ResetSpawnItems() returns live quiz choices to the pool —
+        // no scene-wide Find/Destroy sweep needed here anymore.
+        quizLevelManager?.ResetSpawnItems();
+        quizLevelManager?.StopLevel();
 
         if (uiManager != null)
         {
@@ -181,8 +198,7 @@ public class GameManager : MonoBehaviour
 
     public void GoHome()
     {
-        Level2Manager.Instance?.StopLevel2();
-        Level3Manager.Instance?.StopLevel3();
+        quizLevelManager?.StopLevel();
         SceneManager.LoadScene("Menu");
     }
 }

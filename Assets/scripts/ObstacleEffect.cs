@@ -98,9 +98,9 @@ public class ObstacleEffect : MonoBehaviour
         );
         colorOverLife.color = new ParticleSystem.MinMaxGradient(grad);
 
-        // ── Renderer ─────────────────────────────────────────────
+        // ── Renderer — shared URP-safe particle material ─────────
         var rend = ps.GetComponent<ParticleSystemRenderer>();
-        rend.material = new Material(Shader.Find("Particles/Standard Unlit"));
+        rend.material = ParticleMaterial.Get();
         rend.sortingLayerName = "Default"; // match your sprite sorting layer
         rend.sortingOrder = 10;
         rend.renderMode = ParticleSystemRenderMode.Billboard;

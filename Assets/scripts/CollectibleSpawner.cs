@@ -46,9 +46,20 @@ public class CollectibleSpawner : MonoBehaviour
     [Tooltip("Minimum Y distance between items in same cluster")]
     public float minYSeparation = 1.2f;
 
+    /// <summary>Set (non-destructively) so pooled collectibles can return themselves.</summary>
+    public static CollectibleSpawner Instance { get; private set; }
+
+    private readonly GameObjectPool collectiblePool = new GameObjectPool();
+
     // ── private ────────────────────────────────────────────────────
     private int tilesReceived = 0;
     private int nextSpawnTile = 3;
+
+    void Awake()
+    {
+        if (Instance == null)
+            Instance = this;
+    }
 
     // ── Unity lifecycle ────────────────────────────────────────────
 
@@ -107,7 +118,7 @@ public class CollectibleSpawner : MonoBehaviour
 
             int idx = Random.Range(0, collectiblePrefabs.Length);
 
-            Instantiate(
+            collectiblePool.Get(
                 collectiblePrefabs[idx],
                 new Vector3(currentX, spawnY, 0f),
                 Quaternion.identity
@@ -147,12 +158,13 @@ public class CollectibleSpawner : MonoBehaviour
 
     // ── Reset ──────────────────────────────────────────────────────
 
+    /// <summary>Returns a spawned collectible to the pool. False if it did not come from here.</summary>
+    public bool ReleaseCollectible(GameObject collectible) => collectiblePool.Release(collectible);
+
     public void ResetSpawner()
     {
-        foreach (var c in GameObject.FindGameObjectsWithTag("Collectible"))
-        {
-            Destroy(c);
-        }
+        // Tracked pool instead of FindGameObjectsWithTag("Collectible").
+        collectiblePool.ReleaseAll();
 
         tilesReceived = 0;
         nextSpawnTile = 3;

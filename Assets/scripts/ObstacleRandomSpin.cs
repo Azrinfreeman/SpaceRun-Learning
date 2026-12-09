@@ -8,7 +8,9 @@ public class ObstacleRandomSpin : MonoBehaviour
 
     private float spinSpeed;
 
-    void Start()
+    // OnEnable (not Start): pooled obstacles are re-activated instead of
+    // re-instantiated, so each life needs a fresh spin + rotation.
+    void OnEnable()
     {
         // Random clockwise or counter-clockwise direction
         float direction = Random.value < 0.5f ? -1f : 1f;

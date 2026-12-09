@@ -34,7 +34,7 @@ Transform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &3618573052993172384
 SpriteRenderer:
-  serializedVersion: 2
+  serializedVersion: 3
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -91,6 +91,7 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+  m_BlendShapeWeights: []
 --- !u!1 &5710220525801358475
 GameObject:
   m_ObjectHideFlags: 0
@@ -103,7 +104,6 @@ GameObject:
   - component: {fileID: 1447596291274168253}
   - component: {fileID: 6286363943270803645}
   - component: {fileID: 4344348200877493780}
-  - component: {fileID: 3504243870926523322}
   m_Layer: 0
   m_Name: 27_ya
   m_TagString: Collectible
@@ -129,7 +129,7 @@ Transform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &1447596291274168253
 SpriteRenderer:
-  serializedVersion: 2
+  serializedVersion: 3
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -186,6 +186,7 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+  m_BlendShapeWeights: []
 --- !u!58 &6286363943270803645
 CircleCollider2D:
   m_ObjectHideFlags: 0
@@ -237,15 +238,3 @@ MonoBehaviour:
   SFX: {fileID: 8300000, guid: 4ebd0d878c8e804428a3b7b87ead9079, type: 3}
   SFXVolume: 1
   pitchVariation: 0.1616
---- !u!114 &3504243870926523322
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5710220525801358475}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b585b05756f75d94797ad8052e2a1578, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Level2CollectibleItem

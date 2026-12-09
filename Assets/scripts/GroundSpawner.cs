@@ -27,11 +27,22 @@ public class GroundSpawner : MonoBehaviour
 
     public static event System.Action<float> OnTileRecycled;
 
+    /// <summary>Set (non-destructively) so pooled obstacles can return themselves.</summary>
+    public static GroundSpawner Instance { get; private set; }
+
+    private readonly GameObjectPool obstaclePool = new GameObjectPool();
+
     private List<GameObject> pool = new List<GameObject>();
     private Transform playerTransform;
     private int tilesPlaced = 0;
     private int nextObstacleTile = 4;
     private bool isBuilding = false;
+
+    void Awake()
+    {
+        if (Instance == null)
+            Instance = this;
+    }
 
     void Start()
     {
@@ -119,15 +130,25 @@ public class GroundSpawner : MonoBehaviour
         int idx = Random.Range(0, obstaclePrefabs.Length);
         float spawnX = tileX + tileWidth * 0.5f;
         float spawnY = Random.Range(minObstacleY, maxObstacleY);
-        Instantiate(obstaclePrefabs[idx], new Vector3(spawnX, spawnY, 0f), Quaternion.identity);
+        var go = obstaclePool.Get(obstaclePrefabs[idx], new Vector3(spawnX, spawnY, 0f), Quaternion.identity);
+
+        // Reset hit state hidden/disabled by a previous life in the pool.
+        var hit = go.GetComponent<ObstacleHit>();
+        if (hit != null)
+            hit.ResetForPool();
     }
+
+    /// <summary>Returns a spawned obstacle to the pool. False if it did not come from here.</summary>
+    public bool ReleaseObstacle(GameObject obstacle) => obstaclePool.Release(obstacle);
+
+    /// <summary>Returns every live pooled obstacle (replaces FindGameObjectsWithTag("Obstacle")).</summary>
+    public void ReleaseAllObstacles() => obstaclePool.ReleaseAll();
 
     public void ResetSpawner()
     {
         isBuilding = true;
 
-        foreach (var obs in GameObject.FindGameObjectsWithTag("Obstacle"))
-            Destroy(obs);
+        obstaclePool.ReleaseAll();
 
         tilesPlaced = 0;
         nextObstacleTile = 4;

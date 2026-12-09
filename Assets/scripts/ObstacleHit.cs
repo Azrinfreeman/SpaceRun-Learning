@@ -17,6 +17,27 @@ public class ObstacleHit : MonoBehaviour
 
     private bool hasBeenHit = false;
 
+    /// <summary>Restores hit state hidden/disabled in a previous pooled life.</summary>
+    public void ResetForPool()
+    {
+        hasBeenHit = false;
+        CancelInvoke(nameof(ReturnToPool));
+
+        var sr = GetComponent<SpriteRenderer>();
+        if (sr != null)
+            sr.enabled = true;
+
+        var col = GetComponent<Collider2D>();
+        if (col != null)
+            col.enabled = true;
+    }
+
+    private void ReturnToPool()
+    {
+        if (GroundSpawner.Instance == null || !GroundSpawner.Instance.ReleaseObstacle(gameObject))
+            Destroy(gameObject);
+    }
+
     void OnCollisionEnter2D(Collision2D col)
     {
         if (hasBeenHit)
@@ -38,7 +59,14 @@ public class ObstacleHit : MonoBehaviour
     void Hit(GameObject playerObj)
     {
         hasBeenHit = true;
-        GetComponent<sfxScript>().PlaySFX();
+
+        // Null-checked: a prefab without sfxScript must not throw here,
+        // or TakeHit() below never runs and the player takes no damage.
+        var sfx = GetComponent<sfxScript>();
+        if (sfx != null)
+            sfx.PlaySFX();
+        else
+            Debug.LogWarning($"[ObstacleHit] '{name}' has no sfxScript — played no hit sound.", this);
         // 1. Spawn debris burst
         if (hitEffectPrefab != null)
             Instantiate(hitEffectPrefab, transform.position, Quaternion.identity);
@@ -57,7 +85,7 @@ public class ObstacleHit : MonoBehaviour
         if (health != null)
             health.TakeHit();
 
-        // 4. Clean up obstacle
-        Destroy(gameObject, destroyDelay);
+        // 4. Clean up obstacle — return to pool after the delay (falls back to Destroy)
+        Invoke(nameof(ReturnToPool), destroyDelay);
     }
 }

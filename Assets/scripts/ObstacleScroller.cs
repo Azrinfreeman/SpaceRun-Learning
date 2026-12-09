@@ -35,16 +35,16 @@ public class ObstacleScroller : MonoBehaviour
         transform.Translate(Vector3.right * speed * Time.deltaTime);
 
         if (transform.position.x > 60f)
-            Destroy(gameObject);
+        {
+            if (GroundSpawner.Instance == null || !GroundSpawner.Instance.ReleaseObstacle(gameObject))
+                Destroy(gameObject);
+        }
     }
 
     bool IsVisible()
     {
         if (rend == null || mainCam == null)
             return true;
-        return GeometryUtility.TestPlanesAABB(
-            GeometryUtility.CalculateFrustumPlanes(mainCam),
-            rend.bounds
-        );
+        return FrustumCache.IsVisible(mainCam, rend.bounds);
     }
 }

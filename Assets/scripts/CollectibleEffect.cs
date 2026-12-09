@@ -105,9 +105,9 @@ public class CollectibleEffect : MonoBehaviour
         );
         colorOverLifetime.color = new ParticleSystem.MinMaxGradient(grad);
 
-        // ── Renderer — use built-in particle material ────────────
+        // ── Renderer — shared URP-safe particle material ─────────
         var renderer = ps.GetComponent<ParticleSystemRenderer>();
-        renderer.material = new Material(Shader.Find("Particles/Standard Unlit"));
+        renderer.material = ParticleMaterial.Get();
         renderer.sortingLayerName = "Default"; // match your player layer
         renderer.sortingOrder = 10; // render on top of everything
         renderer.renderMode = ParticleSystemRenderMode.Billboard;

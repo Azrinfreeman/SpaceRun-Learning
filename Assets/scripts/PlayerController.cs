@@ -32,7 +32,14 @@ public class PlayerController : MonoBehaviour
 
         isGrounded = Physics2D.OverlapCircle(groundCheck.position, groundCheckRadius, groundLayer);
 
-        if ((Input.GetKeyDown(KeyCode.Space) || Input.GetMouseButtonDown(0)) && isGrounded)
+        // No jump while frozen (instruction panel / pause), and no jump on the
+        // frame that dismisses that panel — that tap belongs to the panel.
+        bool inputBlocked = Time.timeScale == 0f
+            || Time.unscaledTime < InstructionPanel.JumpInputBlockedUntil;
+
+        if (!inputBlocked
+            && GameInput.JumpPressedThisFrame
+            && isGrounded)
             Jump();
 
         if (animator != null)
@@ -58,7 +65,8 @@ public class PlayerController : MonoBehaviour
         rb.gravityScale = 0f;
         if (animator != null)
             animator.SetTrigger("die");
-        GameManager.Instance.GameOver();
+        if (GameManager.Instance != null)
+            GameManager.Instance.GameOver();
     }
 
     // ── Obstacle collision now handled by ObstacleHit.cs ──────────

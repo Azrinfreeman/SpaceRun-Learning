@@ -6,14 +6,15 @@ using UnityEngine.UI;
 public class ProgressSlider : MonoBehaviour
 {
     public static ProgressSlider instance;
-    private UIManager uiManager;
 
+    private Slider slider;
     private bool isFull;
+    private int lastDisplayedPercent = -1;
 
     void Awake()
     {
         instance = this;
-        uiManager = FindAnyObjectByType<UIManager>();
+        slider = GetComponent<Slider>();
     }
 
     public TextMeshProUGUI textValue;
@@ -25,7 +26,17 @@ public class ProgressSlider : MonoBehaviour
 
     void Update()
     {
-        textValue.text = GetComponent<Slider>().value.ToString("F0") + "%";
+        // Cached Slider + text only when the displayed value changes
+        // (was GetComponent + a new string every frame).
+        if (textValue == null || slider == null)
+            return;
+
+        int percent = Mathf.RoundToInt(slider.value);
+        if (percent != lastDisplayedPercent)
+        {
+            lastDisplayedPercent = percent;
+            textValue.text = percent.ToString("F0") + "%";
+        }
 
         // NOTE: Do NOT call ShowGameCompleted or GameComplete here.
         // isFull is set inside AnimateSlider once the coroutine finishes,
@@ -42,7 +53,6 @@ public class ProgressSlider : MonoBehaviour
 
     private IEnumerator AnimateSlider(int progress)
     {
-        Slider slider = GetComponent<Slider>();
         float startValue = slider.value;
         float targetValue = Mathf.Min(slider.value + progress, slider.maxValue);
         float duration = 0.5f;
@@ -70,6 +80,8 @@ public class ProgressSlider : MonoBehaviour
     {
         StopAllCoroutines();
         isFull = false;
-        GetComponent<Slider>().value = 0f;
+        lastDisplayedPercent = -1;
+        if (slider != null)
+            slider.value = 0f;
     }
 }
