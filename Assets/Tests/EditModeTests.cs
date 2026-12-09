@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 /// <summary>
 /// EditMode tests for pure logic (Phases 0–6). Play-mode flows (question
@@ -102,7 +103,10 @@ public class EditModeTests
 
         Assert.IsTrue(pool.Release(a1));
         Assert.IsFalse(a1.activeSelf);
-        Assert.IsFalse(pool.Release(a1), "double release must be a no-op");
+        // Already-pooled still counts as released successfully — callers use
+        // "false" as their Destroy fallback, so true here prevents destroying
+        // an instance that is sitting in the pool's inactive stack.
+        Assert.IsTrue(pool.Release(a1), "releasing an already-pooled instance must report success");
         Assert.AreEqual(2, pool.ActiveCount);
 
         var a3 = pool.Get(prefabA, new Vector3(5, 0, 0), Quaternion.identity);
@@ -128,6 +132,41 @@ public class EditModeTests
         Assert.AreEqual(0, pool.ActiveCount);
         pool.ReleaseAll(); // idempotent
         Assert.AreEqual(0, pool.ActiveCount);
+    }
+
+    [Test]
+    public void Pool_DestroyedInstance_IsPruned_AndFreshInstanceSpawned()
+    {
+        var pool = new GameObjectPool();
+        var prefab = Track(new GameObject("PrefabD"));
+        var live = Track(pool.Get(prefab, Vector3.zero, Quaternion.identity));
+        Assert.AreEqual(1, pool.ActiveCount);
+
+        Object.DestroyImmediate(live); // destroyed outside the pool
+
+        Assert.AreEqual(0, pool.ActiveCount, "destroyed entry must be pruned from counts");
+        Assert.AreEqual(0, pool.CountActiveExcluding(null));
+
+        var fresh = Track(pool.Get(prefab, Vector3.zero, Quaternion.identity));
+        Assert.IsTrue(fresh != null);
+        Assert.AreNotSame(live, fresh);
+        Assert.IsTrue(fresh.activeSelf);
+    }
+
+    [Test]
+    public void Pool_DestroyedInactiveEntry_IsNotHandedBackByGet()
+    {
+        var pool = new GameObjectPool();
+        var prefab = Track(new GameObject("PrefabE"));
+        var instance = Track(pool.Get(prefab, Vector3.zero, Quaternion.identity));
+        Assert.IsTrue(pool.Release(instance));
+
+        Object.DestroyImmediate(instance); // destroyed while in the inactive stack
+
+        var next = Track(pool.Get(prefab, Vector3.zero, Quaternion.identity));
+        Assert.IsTrue(next != null, "Get must not hand back a destroyed object");
+        Assert.AreNotSame(instance, next);
+        Assert.IsTrue(next.activeSelf);
     }
 
     // ── Quiz wrong-entry selection ─────────────────────────────────
@@ -161,6 +200,66 @@ public class EditModeTests
         return config;
     }
 
+    /// <summary>
+    /// Regression (review finding 1): when the last choice scrolls off, the
+    /// manager's ResetSpawn releases the whole batch — including the item
+    /// whose Update triggered it. That item's follow-up release must NOT
+    /// destroy the pooled instance.
+    /// </summary>
+    [Test]
+    public void QuizAllChoicesMissed_ItemReleaseAfterManagerReset_DoesNotDestroyPooledInstance()
+    {
+        var config = MakeConfig(3);
+        var manager = MakeQuizManager(config, currentIndex: 0);
+        SetPrivateAutoProp(manager, "IsActive", true);
+        var spawner = manager.spawner;
+        SetStaticInstance(typeof(QuizCollectibleSpawner), spawner); // EditMode: Awake not auto-run
+
+        var poolField = typeof(QuizCollectibleSpawner).GetField("collectiblePool",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.IsNotNull(poolField);
+        var pool = (GameObjectPool)poolField.GetValue(spawner);
+
+        QuizCollectibleItem lastItem = null;
+        GameObject lastGo = null;
+        var spawned = new List<GameObject>();
+        var spawnedItems = new List<QuizCollectibleItem>();
+        for (int i = 0; i < config.entries.Length; i++)
+        {
+            var go = Track(pool.Get(config.entries[i].prefab, Vector3.zero, Quaternion.identity));
+            var item = go.AddComponent<QuizCollectibleItem>();
+            item.Setup(i == 0, 0.6f, 40f, null);
+            lastItem = item;
+            lastGo = go;
+            spawned.Add(go);
+            spawnedItems.Add(item);
+        }
+        Assert.AreEqual(3, spawner.CountActiveExcluding(null));
+
+        // Each choice scrolls off in turn, exactly as QuizCollectibleItem.Update
+        // does it: report missed to the manager, then release itself. Only the
+        // last one sees count==0 and makes the manager release the batch —
+        // which includes releasing that last item before its own release runs.
+        var releaseMethod = typeof(QuizCollectibleItem).GetMethod("ReleaseToPoolOrDestroy",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.IsNotNull(releaseMethod);
+        for (int i = 0; i < spawned.Count; i++)
+        {
+            manager.OnCollectibleMissed(spawned[i]);
+            releaseMethod.Invoke(spawnedItems[i], null);
+        }
+
+        Assert.AreEqual(0, spawner.CountActiveExcluding(null));
+        Assert.IsFalse(lastGo.activeSelf);
+
+        Assert.IsTrue(lastGo != null, "pooled instance must not be destroyed");
+        Assert.IsTrue(spawner.ReleaseCollectible(lastGo), "already-pooled instance reports released");
+
+        // And the pool can still hand the same instance back out.
+        var reused = pool.Get(config.entries[2].prefab, Vector3.zero, Quaternion.identity);
+        Assert.AreSame(lastGo, reused);
+    }
+
     [Test]
     public void GetWrongEntries_ExcludesCurrent_AndReturnsRequestedCount()
     {
@@ -186,6 +285,30 @@ public class EditModeTests
         Assert.AreSame(config.entries[1], wrong[0]);
     }
 
+    [Test]
+    public void StartGame_NullLevelConfig_LogsErrorAndDoesNotStartQuizLevel()
+    {
+        var go = Track(new GameObject("GameManagerNullConfig"));
+        var gm = go.AddComponent<GameManager>();
+        // level2Config / level3Config / quizLevelManager all null (defaults).
+
+        var cfg2 = ScriptableObject.CreateInstance<LevelConfig>();
+        _cleanup.Add(cfg2);
+        var fCfg2 = typeof(GameManager).GetField("level2Config",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.IsNotNull(fCfg2);
+        fCfg2.SetValue(gm, cfg2);
+
+        MainMenuManager.SelectedLevel = 3; // level3Config stays null
+
+        LogAssert.Expect(LogType.Error,
+            new System.Text.RegularExpressions.Regex("Level 3 selected but its LevelConfig is not assigned"));
+        gm.StartGame();
+
+        Assert.AreEqual(3, gm.currentLevel);
+        Assert.IsFalse(gm.IsGameOver); // game itself still starts (L1 systems), quiz does not
+    }
+
     // ── Scoring / per-level highscore ──────────────────────────────
 
     [Test]
@@ -196,6 +319,11 @@ public class EditModeTests
 
         var go = Track(new GameObject("GameManagerTest"));
         var gm = go.AddComponent<GameManager>();
+        // Wire a dummy L2 config so StartGame doesn't hit the null-config error path.
+        var dummyCfg = ScriptableObject.CreateInstance<LevelConfig>();
+        _cleanup.Add(dummyCfg);
+        typeof(GameManager).GetField("level2Config",
+            BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(gm, dummyCfg);
         MainMenuManager.SelectedLevel = 2;
         gm.StartGame(); // syncs currentLevel + loads highscore for the level
 

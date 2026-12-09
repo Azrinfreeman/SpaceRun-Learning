@@ -30,6 +30,10 @@ public class QuizCollectibleItem : MonoBehaviour
 
     private void ReleaseToPoolOrDestroy()
     {
+        // GameObjectPool.Release returns true when this instance already sits
+        // in the pool's inactive stack (e.g. the manager's ResetSpawn ran
+        // during OnCollectibleMissed above) — destroying it then would leave
+        // a destroyed object on the pool stack. False = never pooled here.
         if (QuizCollectibleSpawner.Instance == null || !QuizCollectibleSpawner.Instance.ReleaseCollectible(gameObject))
             Destroy(gameObject);
     }

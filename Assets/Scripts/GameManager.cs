@@ -129,12 +129,30 @@ public class GameManager : MonoBehaviour
         // two duplicated manager classes).
         quizLevelManager?.StopLevel();
         if (currentLevel == 2)
-            quizLevelManager?.StartLevel(level2Config);
+            StartQuizLevel(level2Config, 2);
         else if (currentLevel == 3)
-            quizLevelManager?.StartLevel(level3Config);
+            StartQuizLevel(level3Config, 3);
 
         if (collectibleSpawner != null)
             collectibleSpawner.gameObject.SetActive(currentLevel == 1);
+    }
+
+    /// <summary>
+    /// Starts a quiz level by config. A null config is a wiring error and
+    /// must NOT fall back to whatever config the manager already holds
+    /// (that silently plays the previous level's content).
+    /// </summary>
+    private void StartQuizLevel(LevelConfig config, int level)
+    {
+        if (config == null)
+        {
+            Debug.LogError(
+                $"[GameManager] Level {level} selected but its LevelConfig is not assigned " +
+                $"(level{level}Config on GameManager). Quiz level not started.", this);
+            return;
+        }
+
+        quizLevelManager?.StartLevel(config);
     }
 
     public void GameOver() => EndGame(completed: false);

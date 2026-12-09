@@ -114,7 +114,13 @@ public class QuizLevelManager : MonoBehaviour
             soundCoroutine = null;
         }
 
-        CancelInvoke();
+        // Cancel only question-flow invokes (blanket CancelInvoke would also
+        // cancel the pending HideFeedback, leaving "Correct!"/"Wrong!"
+        // stuck on screen over the end panel / next run).
+        CancelInvoke(nameof(LoadNextQuestion));
+        CancelInvoke(nameof(LoadNewRandomQuestion));
+        CancelInvoke(nameof(ReplayQuestionSound));
+        HideFeedback();
     }
 
     /// <summary>Returns live choices to the spawner pool and resets its flags.</summary>
@@ -190,7 +196,9 @@ public class QuizLevelManager : MonoBehaviour
                 soundCoroutine = null;
             }
             questionAnswered = false;
-            CancelInvoke();
+            CancelInvoke(nameof(LoadNextQuestion));
+            CancelInvoke(nameof(LoadNewRandomQuestion));
+            CancelInvoke(nameof(ReplayQuestionSound));
             Invoke(nameof(LoadNewRandomQuestion), 0.5f);
         }
     }
